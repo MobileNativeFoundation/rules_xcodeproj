@@ -82,15 +82,16 @@ def _write_generated_directories_filelist_test_impl(ctx):
 
 write_generated_directories_filelist_test = unittest.make(
     impl = _write_generated_directories_filelist_test_impl,
+    # @unsorted-dict-items
     attrs = {
-        # Expected
-        "expected_directories": attr.string_list(mandatory = True),
-
         # Inputs
         "directory_srcs": attr.string_list(mandatory = True),
         "infoplists": attr.string_list(mandatory = True),
         "source_srcs": attr.string_list(mandatory = True),
         "srcs": attr.string_list(mandatory = True),
+
+        # Expected
+        "expected_directories": attr.string_list(mandatory = True),
     },
 )
 
