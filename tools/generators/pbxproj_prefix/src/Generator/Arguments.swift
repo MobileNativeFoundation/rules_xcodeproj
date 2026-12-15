@@ -57,6 +57,26 @@ setting.
         )
         var resolvedRepositoriesFile: URL
 
+        @Argument(
+            help: """
+Path to the `PBXProject.attributes.TargetAttributes` `PBXProj` partial.
+""",
+            transform: { URL(fileURLWithPath: $0, isDirectory: false) }
+        )
+        var targetAttributesFile: URL
+
+        @Argument(
+            help: "Path to the `PBXProject.knownRegions` `PBXProj` partial.",
+            transform: { URL(fileURLWithPath: $0, isDirectory: false) }
+        )
+        var knownRegionsFile: URL
+
+        @Argument(
+            help: "Path to the `PBXProject.targets` `PBXProj` partial.",
+            transform: { URL(fileURLWithPath: $0, isDirectory: false) }
+        )
+        var targetsFile: URL
+
         @Argument(help: """
 Minimum Xcode version that the generated project supports.
 """)
@@ -78,6 +98,12 @@ Minimum Xcode version that the generated project supports.
 Populates the `ORGANIZATIONNAME` attribute for the project.
 """)
         var organizationName: String?
+
+        @Option(help: """
+Name of the project (the `.xcodeproj` basename without its extension). Used \
+in object comments, to match how Xcode writes them.
+""")
+        var projectName: String
 
         @Option(
             parsing: .upToNextOption,

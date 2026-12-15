@@ -1,5 +1,6 @@
 """Actions for creating `PBXProj` partials."""
 
+load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//xcodeproj/internal/files:files.bzl", "join_paths_ignoring_empty")
 load(":collections.bzl", "uniq")
 load(
@@ -126,6 +127,7 @@ _FLAGS = struct(
     organization_name = "--organization-name",
     platforms = "--platforms",
     post_build_script = "--post-build-script",
+    project_name = "--project-name",
     pre_build_script = "--pre-build-script",
     target_and_test_hosts = "--target-and-test-hosts",
     target_and_watch_kit_extensions = "--target-and-watch-kit-extensions",
@@ -679,6 +681,9 @@ def _write_pbxproj_prefix(
         index_import,
         install_path,
         minimum_xcode_version,
+        pbxproject_known_regions,
+        pbxproject_target_attributes,
+        pbxproject_targets,
         platforms,
         post_build_script,
         pre_build_script,
@@ -711,6 +716,12 @@ def _write_pbxproj_prefix(
             `.xcodeproj` will be written.
         minimum_xcode_version: The minimum Xcode version that the generated
             project supports, as a `string`.
+        pbxproject_known_regions: The `known_regions` `File` returned from
+            `pbxproj_partials.write_files_and_groups`.
+        pbxproject_target_attributes: The `pbxproject_target_attributes` `File`
+            returned from `pbxproj_partials.write_pbxtargetdependencies`.
+        pbxproject_targets: The `pbxproject_targets` `File` returned from
+            `pbxproj_partials.write_pbxtargetdependencies`.
         platforms: A `depset` of `apple_platform`s.
         post_build_script: A `string` representing a post build script.
         pre_build_script: A `string` representing a pre build script.
@@ -730,7 +741,13 @@ def _write_pbxproj_prefix(
     Returns:
         The `File` for the `PBXProject` prefix `PBXProj` partial.
     """
-    inputs = [execution_root_file, resolved_repositories_file]
+    inputs = [
+        execution_root_file,
+        resolved_repositories_file,
+        pbxproject_target_attributes,
+        pbxproject_known_regions,
+        pbxproject_targets,
+    ]
     output = actions.declare_file(
         "{}_pbxproj_partials/pbxproj_prefix".format(
             generator_name,
@@ -771,6 +788,15 @@ def _write_pbxproj_prefix(
     # resolvedRepositoriesFile
     args.add(resolved_repositories_file)
 
+    # targetAttributesFile
+    args.add(pbxproject_target_attributes)
+
+    # knownRegionsFile
+    args.add(pbxproject_known_regions)
+
+    # targetsFile
+    args.add(pbxproject_targets)
+
     # minimumXcodeVersion
     args.add(minimum_xcode_version)
 
@@ -787,6 +813,12 @@ def _write_pbxproj_prefix(
     organization_name = project_options.get("organization_name")
     if organization_name:
         args.add(_FLAGS.organization_name, organization_name)
+
+    # projectName
+    args.add(
+        _FLAGS.project_name,
+        paths.split_extension(paths.basename(install_path))[0],
+    )
 
     # platforms
     args.add_all(
@@ -1414,9 +1446,6 @@ def _write_project_pbxproj(
         files_and_groups,
         generator_name,
         pbxproj_prefix,
-        pbxproject_targets,
-        pbxproject_known_regions,
-        pbxproject_target_attributes,
         pbxtargetdependencies,
         targets):
     """Creates a `project.pbxproj` `File`.
@@ -1428,12 +1457,6 @@ def _write_project_pbxproj(
         generator_name: The name of the `xcodeproj` generator target.
         pbxproj_prefix: The `File` returned from
             `pbxproj_partials.write_pbxproj_prefix`.
-        pbxproject_known_regions: The `known_regions` `File` returned from
-            `pbxproj_partials.write_known_regions`.
-        pbxproject_target_attributes: The `pbxproject_target_attributes` `File`
-            returned from `pbxproj_partials.write_pbxproject_targets`.
-        pbxproject_targets: The `pbxproject_targets` `File` returned from
-            `pbxproj_partials.write_pbxproject_targets`.
         pbxtargetdependencies: The `pbxtargetdependencies` `Files` returned from
             `pbxproj_partials.write_pbxproject_targets`.
         targets: The `targets` `list` of `Files` returned from
@@ -1444,12 +1467,7 @@ def _write_project_pbxproj(
     """
     output = actions.declare_file("{}.project.pbxproj".format(generator_name))
 
-    inputs = [
-        pbxproj_prefix,
-        pbxproject_target_attributes,
-        pbxproject_known_regions,
-        pbxproject_targets,
-    ] + targets + [
+    inputs = [pbxproj_prefix] + targets + [
         pbxtargetdependencies,
         files_and_groups,
     ]
