@@ -63,7 +63,7 @@ else
 
     output_type="${output_group%% *}"
 
-    if [[ "$output_type" == 'xi' || "$output_type" == 'bi' ]]; then
+    if [[ "$output_type" == 'bp' && "${ENABLE_PREVIEWS:-}" != "YES" ]]; then
       if [[ $output_group =~ $outputgroup_regex ]]; then
         repo="${BASH_REMATCH[1]}"
         if [[ "$repo" == "@" ]]; then
@@ -73,7 +73,7 @@ else
         package="${BASH_REMATCH[2]}"
         target="${BASH_REMATCH[3]}"
         configuration="${BASH_REMATCH[4]}"
-        filelist="$configuration/bin/${repo:+"external/$repo/"}$package/$target-${output_type}.filelist"
+        filelist="$configuration/bin/${repo:+"external/$repo/"}$package/$target-bi.filelist"
 
         indexstores_filelists+=("$filelist")
       fi
