@@ -4,6 +4,7 @@ load("//xcodeproj/internal:indexstore_filelists.bzl", "indexstore_filelists")
 load(
     "//xcodeproj/internal:memory_efficiency.bzl",
     "EMPTY_DEPSET",
+    "EMPTY_LIST",
     "EMPTY_STRING",
     "memory_efficient_depset",
 )
@@ -42,7 +43,7 @@ _COPYABLE_PRODUCT_TYPES = {
 
 # Utility
 
-def _get_outputs(*, debug_outputs, product, swift_info, output_group_info):
+def _get_outputs(*, debug_outputs, product, swift_info, target):
     """Collects the output files for a given target.
 
     The outputs are bucketed into two categories: build and index. The build
@@ -53,11 +54,10 @@ def _get_outputs(*, debug_outputs, product, swift_info, output_group_info):
     Args:
         debug_outputs: The `AppleDebugOutputsInfo` provider for the target, or
             `None`.
-        output_group_info: The `OutputGroupInfo` provider for the target, or
-            `None`.
         product: A value from `process_product`, or `None` if the
             target isn't a top level target.
         swift_info: The `SwiftInfo` provider for the target, or `None`.
+        target: The `Target` whose outputs are being collected.
 
     Returns:
         A `struct` containing the following fields:
@@ -80,10 +80,8 @@ def _get_outputs(*, debug_outputs, product, swift_info, output_group_info):
 
     # _has_dsym will be False if --apple_generate_dsym is not passed
     dsym_files = None
-    if (_has_dsym(debug_outputs) and
-        output_group_info and
-        "dsyms" in output_group_info):
-        dsym_files = output_group_info["dsyms"]
+    if _has_dsym(debug_outputs) and OutputGroupInfo in target:
+        dsym_files = getattr(target[OutputGroupInfo], "dsyms", None)
 
     if product:
         product_type = product.xcode_product.type
@@ -116,6 +114,18 @@ def _has_dsym(debug_outputs):
                 return True
     return False
 
+def _debug_modules(infos, target_actions = EMPTY_LIST):
+    return memory_efficient_depset(
+        [
+            file
+            for action in target_actions
+            if action.mnemonic == "SwiftDeriveFiles"
+            for file in action.outputs.to_list()
+            if file.extension == "swiftmodule"
+        ],
+        transitive = [info.outputs._debug_modules for info in infos],
+    )
+
 # API
 
 def _collect_output_files(
@@ -129,10 +139,11 @@ def _collect_output_files(
         infoplist = None,
         link_params = None,
         name,
-        output_group_info,
         product = None,
+        scan_for_debug_modules = True,
         should_produce_dto = True,
         swift_info,
+        target,
         transitive_infos):
     """Collects the outputs of a target.
 
@@ -153,13 +164,12 @@ def _collect_output_files(
         link_params: A link params `File`, or `None`, that should be generated
             for Xcode Previews.
         name: Name (potentially replaced) of the target.
-        output_group_info: The `OutputGroupInfo` provider for the target, or
-            `None`.
         product: A value from `process_product`.
         should_produce_dto: If `True`, `outputs_files.to_dto` will return
             collected values. This will only be `True` if the generator can use
             the output files (e.g. not Build with Bazel via Proxy).
         swift_info: The `SwiftInfo` provider for the target, or `None`.
+        target: The `Target` whose outputs are being collected.
         transitive_infos: A `list` of `XcodeProjInfo`s for the transitive
             dependencies of the target.
 
@@ -169,9 +179,9 @@ def _collect_output_files(
     """
     direct_outputs = _get_outputs(
         debug_outputs = debug_outputs,
-        output_group_info = output_group_info,
         product = product,
         swift_info = swift_info,
+        target = target,
     )
 
     direct_products = []
@@ -250,6 +260,10 @@ def _collect_output_files(
         rule_name = name,
     )
 
+    debug_modules = _debug_modules(
+        transitive_infos,
+        target.actions if scan_for_debug_modules else EMPTY_LIST,
+    )
     products_depset = memory_efficient_depset(
         (
             # We don't want to declare indexstore files as outputs, because they
@@ -259,7 +273,7 @@ def _collect_output_files(
             [indexstores_filelist] +
             (direct_products if not copy_product_transitively else [])
         ),
-        transitive = [transitive_products],
+        transitive = [transitive_products, debug_modules],
     )
 
     # Indexing output group: contains indexstores (to trigger Swift compilation)
@@ -284,6 +298,7 @@ def _collect_output_files(
             transitive_infoplists = transitive_infoplists,
         ),
         struct(
+            _debug_modules = debug_modules,
             _is_framework = is_framework,
             _transitive_compile_params = transitive_compile_params,
             _transitive_indexstore_overrides = transitive_indexstore_overrides,
@@ -306,9 +321,9 @@ def _collect_mixed_language_output_files(
         indexstore_overrides,
         mixed_target_infos,
         name,
-        output_group_info,
         product = None,
         swift_info,
+        target,
         transitive_infos):
     """Collects the outputs of a target.
 
@@ -325,10 +340,9 @@ def _collect_mixed_language_output_files(
         mixed_target_infos: A `list` of `XcodeProjInfo`s for the underlying
             Clang and Swift targets.
         name: Name (potentially replaced) of the target.
-        output_group_info: The `OutputGroupInfo` provider for the target, or
-            `None`.
         product: A value from `process_product`.
         swift_info: The `SwiftInfo` provider for the target, or `None`.
+        target: The `Target` whose outputs are being collected.
         transitive_infos: A `list` of `XcodeProjInfo`s for the transitive
             dependencies of the target.
 
@@ -338,9 +352,9 @@ def _collect_mixed_language_output_files(
     """
     direct_outputs = _get_outputs(
         debug_outputs = debug_outputs,
-        output_group_info = output_group_info,
         product = product,
         swift_info = swift_info,
+        target = target,
     )
 
     direct_products = []
@@ -395,6 +409,7 @@ def _collect_mixed_language_output_files(
         rule_name = name,
     )
 
+    debug_modules = _debug_modules(mixed_target_infos)
     products_depset = memory_efficient_depset(
         (
             # We don't want to declare indexstore files as outputs, because they
@@ -403,7 +418,7 @@ def _collect_mixed_language_output_files(
             # downloaded as needed.
             [indexstores_filelist] + direct_products
         ),
-        transitive = [transitive_products],
+        transitive = [transitive_products, debug_modules],
     )
 
     direct_group_list = [
@@ -419,6 +434,7 @@ def _collect_mixed_language_output_files(
             transitive_infoplists = transitive_infoplists,
         ),
         struct(
+            _debug_modules = debug_modules,
             _is_framework = False,
             _transitive_compile_params = transitive_compile_params,
             _transitive_indexstore_overrides = transitive_indexstore_overrides,
@@ -446,6 +462,7 @@ def _merge_output_files(*, transitive_infos):
         `transitive_infos` (e.g. `generated` and `extra_files`).
     """
     return struct(
+        _debug_modules = _debug_modules(transitive_infos),
         _is_framework = False,
         _transitive_compile_params = memory_efficient_depset(
             transitive = [

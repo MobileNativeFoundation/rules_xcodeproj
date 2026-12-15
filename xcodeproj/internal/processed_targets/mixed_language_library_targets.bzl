@@ -185,11 +185,9 @@ def _process_mixed_language_library_target(
         indexstore_overrides = indexstore_overrides,
         mixed_target_infos = mixed_target_infos,
         name = label.name,
-        output_group_info = (
-            target[OutputGroupInfo] if OutputGroupInfo in target else None
-        ),
         product = product,
         swift_info = swift_info,
+        target = target,
         transitive_infos = transitive_infos,
     )
     target_output_groups = output_groups.collect(
