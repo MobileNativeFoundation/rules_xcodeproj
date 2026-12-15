@@ -165,6 +165,8 @@ def _collect_output_files(
             for Xcode Previews.
         name: Name (potentially replaced) of the target.
         product: A value from `process_product`.
+        scan_for_debug_modules: Whether to collect `.swiftmodule` files from
+            the target's `SwiftDeriveFiles` actions for debugging.
         should_produce_dto: If `True`, `outputs_files.to_dto` will return
             collected values. This will only be `True` if the generator can use
             the output files (e.g. not Build with Bazel via Proxy).
