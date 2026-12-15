@@ -60,6 +60,8 @@ END_UNRELEASED_TEMPLATE
 
 * Fixed reading signing certificate names when Bazel's native ObjC fragment no
   longer exposes them: [#3385](https://github.com/MobileNativeFoundation/rules_xcodeproj/pull/3385)
+* Fixed LLDB expression evaluation failures caused by missing `.swiftmodule`
+  files when `swift.split_derived_files_generation` is enabled: [#3390](https://github.com/MobileNativeFoundation/rules_xcodeproj/pull/3390)
 
 ### Ruleset Development Changes
 
