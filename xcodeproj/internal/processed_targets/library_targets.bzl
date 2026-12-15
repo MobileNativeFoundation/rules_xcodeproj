@@ -166,11 +166,10 @@ def _process_library_target(
         debug_outputs = debug_outputs,
         id = id,
         name = label.name,
-        output_group_info = (
-            target[OutputGroupInfo] if OutputGroupInfo in target else None
-        ),
         product = product,
+        scan_for_debug_modules = bool(args.swift),
         swift_info = swift_info,
+        target = target,
         transitive_infos = transitive_infos,
     )
     target_output_groups = output_groups.collect(

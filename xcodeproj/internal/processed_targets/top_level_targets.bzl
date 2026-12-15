@@ -537,11 +537,9 @@ def _process_focused_top_level_target(
         infoplist = infoplist,
         link_params = link_params,
         name = label.name,
-        output_group_info = (
-            target[OutputGroupInfo] if OutputGroupInfo in target else None
-        ),
         product = product,
         swift_info = swift_info,
+        target = target,
         transitive_infos = transitive_infos,
     )
     target_output_groups = output_groups.collect(
