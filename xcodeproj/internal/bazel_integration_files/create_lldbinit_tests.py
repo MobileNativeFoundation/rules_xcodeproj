@@ -30,35 +30,65 @@ class create_lldbinit_test(unittest.TestCase):
         (self.execroot / "Sources").symlink_to(srcroot / "Sources")
         (self.execroot / "external").symlink_to(self.external)
 
+        self.env = {
+            "BAZEL_EXTERNAL": self.external,
+            "BAZEL_LLDB_INIT": lldbinit,
+            "BAZEL_OUT": self.execroot / "bazel-out",
+            "CONFIGURATION": "Debug",
+            "DEVELOPER_DIR": developer,
+            "OBJROOT": root / "Derived Data",
+            "PROJECT_DIR": self.execroot,
+            "SRCROOT": srcroot,
+            "XCODE_PRODUCT_BUILD_VERSION": "16A242d",
+            "XCODE_VERSION_ACTUAL": "1600",
+        }
+        self._create_lldbinit()
+
+    def _create_lldbinit(self):
         subprocess.run(
             [Path(__file__).with_name("create_lldbinit.sh")],
             check=True,
-            env={
-                "BAZEL_EXTERNAL": self.external,
-                "BAZEL_LLDB_INIT": lldbinit,
-                "BAZEL_OUT": self.execroot / "bazel-out",
-                "CONFIGURATION": "Debug",
-                "DEVELOPER_DIR": developer,
-                "OBJROOT": root / "Derived Data",
-                "PROJECT_DIR": self.execroot,
-                "SRCROOT": srcroot,
-                "XCODE_PRODUCT_BUILD_VERSION": "16A242d",
-                "XCODE_VERSION_ACTUAL": "1600",
-            },
+            env=self.env,
         )
-        self.commands = lldbinit.read_text().splitlines()
+        self.commands = self.env["BAZEL_LLDB_INIT"].read_text().splitlines()
+        platform_settings = next(
+            line for line in self.commands
+            if line.startswith("platform settings -w ")
+        )
+        self.cwd = Path(shlex.split(platform_settings)[-1])
 
     def test_relative_paths_survive_execroot_link_removal(self):
         (self.execroot / "Sources").unlink()
         (self.execroot / "external").unlink()
 
-        platform_settings = next(
-            line for line in self.commands
-            if line.startswith("platform settings -w ")
-        )
-        cwd = Path(shlex.split(platform_settings)[-1])
         for name, path in self.paths.items():
-            self.assertEqual((cwd / name).resolve(), path.resolve())
+            self.assertEqual((self.cwd / name).resolve(), path.resolve())
+
+    def test_prunes_stale_links_on_next_launch(self):
+        original_cwd = self.cwd
+        renamed = self.paths["Sources"].rename(self.env["SRCROOT"] / "New Sources")
+        self.env["XCODE_VERSION_ACTUAL"] = "1610"
+        self.env["XCODE_PRODUCT_BUILD_VERSION"] = "16B40"
+        self._create_lldbinit()
+
+        self.assertEqual(self.cwd, original_cwd)
+        self.assertFalse((self.cwd / "Sources").is_symlink())
+        self.assertFalse((self.cwd / "__bazel_developer_dir_16_0_0_16A242d").is_symlink())
+        self.assertEqual((self.cwd / "New Sources").resolve(), renamed.resolve())
+        developer = self.cwd / "__bazel_developer_dir_16_1_0_16B40"
+        self.assertEqual(developer.resolve(), self.env["DEVELOPER_DIR"].resolve())
+
+    def test_preserves_current_links_and_regular_files(self):
+        before = {name: (self.cwd / name).lstat() for name in self.paths}
+        marker = self.cwd / "unrelated"
+        marker.touch()
+        self._create_lldbinit()
+
+        self.assertTrue(marker.is_file())
+        for name, previous in before.items():
+            self.assertEqual(
+                (self.cwd / name).lstat().st_ino, previous.st_ino, msg=name,
+            )
 
     def _external_source_maps(self):
         commands = []

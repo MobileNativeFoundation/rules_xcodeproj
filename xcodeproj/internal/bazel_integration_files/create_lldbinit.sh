@@ -6,7 +6,7 @@ readonly execution_root="$PROJECT_DIR"
 readonly build_external="$execution_root/external"
 
 # Index builds can remove execroot links while LLDB reads relative paths
-# from debug info. Wekeep the debugger's links in DerivedData.
+# from debug info. Keep the debugger's links in DerivedData.
 readonly lldb_root="$OBJROOT/$CONFIGURATION/bazel-lldb"
 mkdir -p "$lldb_root"
 
@@ -28,11 +28,22 @@ for entry in "$SRCROOT"/*; do
 done
 
 readonly xcode_version="${XCODE_VERSION_ACTUAL:0:2}_${XCODE_VERSION_ACTUAL:2:1}_${XCODE_VERSION_ACTUAL:3}"
-link_for_lldb "$DEVELOPER_DIR" "__bazel_developer_dir_${xcode_version}_${XCODE_PRODUCT_BUILD_VERSION}"
+readonly developer_link="__bazel_developer_dir_${xcode_version}_${XCODE_PRODUCT_BUILD_VERSION}"
+link_for_lldb "$DEVELOPER_DIR" "$developer_link"
+
+for link in "$lldb_root"/*; do
+  [[ -L "$link" ]] || continue
+  name="${link##*/}"
+  case "$name" in
+    bazel-out|external|"$developer_link") continue ;;
+    __bazel_developer_dir_*) ;;
+    *) [[ -e "$SRCROOT/$name" || -L "$SRCROOT/$name" ]] && continue ;;
+  esac
+  rm -f "$link"
+done
 
 {
 
-#
 # This is needed because we use the `oso_prefix_is_pwd` feature, which makes the
 # paths to archives relative to the exec root.
 echo "platform settings -w \"$lldb_root\""
