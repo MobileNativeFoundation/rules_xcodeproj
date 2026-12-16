@@ -68,6 +68,12 @@ py_test(
     ],
 )
 
+py_test(
+    name = "create_lldbinit_tests",
+    srcs = ["create_lldbinit_tests.py"],
+    data = ["create_lldbinit.sh"],
+)
+
 genrule(
     name = "rsync_excludes",
     outs = [
