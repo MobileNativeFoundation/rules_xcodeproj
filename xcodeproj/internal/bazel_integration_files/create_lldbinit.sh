@@ -5,13 +5,37 @@ set -euo pipefail
 readonly execution_root="$PROJECT_DIR"
 readonly build_external="$execution_root/external"
 
+# Index builds can remove execroot links while LLDB reads relative paths
+# from debug info. Wekeep the debugger's links in DerivedData.
+readonly lldb_root="$OBJROOT/$CONFIGURATION/bazel-lldb"
+mkdir -p "$lldb_root"
+
+link_for_lldb() {
+  local link="$lldb_root/$2"
+  if [[ ! "$1" -ef "$link" ]]; then
+    ln -sfn "$1" "$link"
+  fi
+}
+
+link_for_lldb "$BAZEL_OUT" bazel-out
+link_for_lldb "$BAZEL_EXTERNAL" external
+shopt -s nocasematch
+for entry in "$SRCROOT"/*; do
+  case "${entry##*/}" in
+    bazel-*|external|__bazel_developer_dir*) continue ;;
+  esac
+  link_for_lldb "$entry" "${entry##*/}"
+done
+
+readonly xcode_version="${XCODE_VERSION_ACTUAL:0:2}_${XCODE_VERSION_ACTUAL:2:1}_${XCODE_VERSION_ACTUAL:3}"
+link_for_lldb "$DEVELOPER_DIR" "__bazel_developer_dir_${xcode_version}_${XCODE_PRODUCT_BUILD_VERSION}"
+
 {
 
-# Set `CWD` to `$execution_root` so relative paths in binaries work
 #
 # This is needed because we use the `oso_prefix_is_pwd` feature, which makes the
 # paths to archives relative to the exec root.
-echo "platform settings -w \"$execution_root\""
+echo "platform settings -w \"$lldb_root\""
 
 # "Undo" `-debug-prefix-map` for breakpoints
 #
@@ -28,8 +52,11 @@ echo "settings set target.source-map ./bazel-out/ \"$BAZEL_OUT\""
 echo "settings append target.source-map /PLACEHOLDER_DEVELOPER_DIR \"$DEVELOPER_DIR\""
 # `external` when set from Project navigator
 echo "settings append target.source-map ./external/ \"$BAZEL_EXTERNAL\""
-# `external` when set from swiftsourcefile
-echo "settings append target.source-map ./external/ \"$build_external\""
+# The swiftsourcefile path can disappear between scheme setup and LLDB startup.
+escaped_external="${build_external//\\/\\\\}"
+escaped_external="${escaped_external//\"/\\\"}"
+printf 'script import json, os; _bazel_external = "%s"\n' "$escaped_external"
+echo 'script if os.path.isdir(_bazel_external): lldb.debugger.HandleCommand("settings append target.source-map ./external/ " + json.dumps(_bazel_external, ensure_ascii=False))'
 
 if [[ "${BAZEL_SEPARATE_INDEXBUILD_OUTPUT_BASE:-}" == "YES" ]]; then
   readonly output_base="${execution_root%/*/*}"
